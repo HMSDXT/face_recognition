@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SecureAccess</title>
+    <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <script defer src="script.js"></script>
+    <style>
+        body { margin: 0; background: #0f172a; color: white; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; }
+        #container { position: relative; margin-top: 20px; border: 4px solid #334155; border-radius: 12px; overflow: hidden; }
+        video { display: block; }
+        canvas { position: absolute; top: 0; left: 0; }
+        .status-panel { margin-top: 20px; padding: 15px; background: #1e293b; border-radius: 8px; width: 400px; text-align: center; }
+        .grant { color: #22c55e; font-weight: bold; }
+        .deny { color: #ef4444; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>SecureAccess Embedded Web System</h1>
+    <div id="container">
+        <video id="video" width="640" height="480" autoplay muted></video>
+    </div>
+    <div class="status-panel">
+        <div id="status">Initializing AI Models...</div>
+    </div>
+</body>
+</html>
