@@ -121,6 +121,8 @@ function addLog(message, isGrant = false) {
     logContainer.innerHTML += `[${time}] <span class="${colorClass}">${message}</span><br>`;
     logContainer.scrollTop = logContainer.scrollHeight;
 }
+
+refreshUserList();
 function refreshUserList() {
     const userListContainer = document.getElementById('user-list');
     const db = JSON.parse(localStorage.getItem('faceDb') || '[]');
@@ -139,6 +141,7 @@ function refreshUserList() {
         </div>
     `).join('');
 }
+
 function deleteUser(index) {
     let db = JSON.parse(localStorage.getItem('faceDb') || '[]');
     const userName = db[index].name;
@@ -152,5 +155,4 @@ function deleteUser(index) {
     }
 }
 refreshUserList();
-
 init();
