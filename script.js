@@ -34,8 +34,9 @@ function startVideo() {
 }
 
 async function runRecognition() {
+
     const labeledDescriptors = await loadRegisteredFaces();
-    
+
     const faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.6);
 
     const canvas = faceapi.createCanvasFromMedia(video);
@@ -56,21 +57,35 @@ async function runRecognition() {
             const box = detection.detection.box;
             
             const isKnown = result.label !== 'unknown';
-            const color = isKnown ? '#22c55e' : '#ef4444';
+            const color = isKnown ? '#00f2ff' : '#ef4444';
             
             const drawBox = new faceapi.draw.DrawBox(box, { 
-                label: isKnown ? `GRANTED: ${result.label}` : "DENIED: UNKNOWN",
+                label: isKnown ? `AUTHORIZED: ${result.label.toUpperCase()}` : "UNAUTHORIZED",
                 boxColor: color 
             });
             drawBox.draw(canvas);
 
+            const statusEl = document.getElementById('status');
             if (isKnown) {
-                statusText.innerHTML = `<span class="grant">🔓 ACCESS GRANTED: Welcome, ${result.label}</span>`;
+                statusEl.innerHTML = `<span class="grant">ACCESS GRANTED: ${result.label}</span>`;
+                updateLogs(`Access Granted: ${result.label}`, true);
             } else {
-                statusText.innerHTML = `<span class="deny">🔒 ACCESS DENIED: Identity Unknown</span>`;
+                statusEl.innerHTML = `<span class="deny">ACCESS DENIED: UNKNOWN</span>`;
             }
         });
     }, 200);
+}
+
+function updateLogs(msg, isSuccess) {
+    const logBox = document.getElementById('logs');
+    const time = new Date().toLocaleTimeString();
+    const color = isSuccess ? '#22c55e' : '#ef4444';
+    
+
+    if (!logBox.innerText.includes(msg)) {
+        logBox.innerHTML += `<div style="color: ${color}">[${time}] ${msg}</div>`;
+        logBox.scrollTop = logBox.scrollHeight;
+    }
 }
 
 async function registerFace() {
