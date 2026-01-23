@@ -60,30 +60,28 @@ let labeledDescriptors = [];
 async function registerFace() {
     const name = document.getElementById('userName').value;
     if (!name) return alert("Please enter a name");
-    statusText.innerText = "Capturing face for " + name + "...";
+    statusText.innerText = "Scanning... Keep still.";
     const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
         .withFaceLandmarks()
         .withFaceDescriptor();
     if (detection) {
-        const descriptor = Array.from(detection.descriptor);
+        const descriptorArray = Array.from(detection.descriptor);
         const savedData = JSON.parse(localStorage.getItem('faceDb') || '[]');
-        savedData.push({ name, descriptor });
+        savedData.push({ name, descriptor: descriptorArray });
         localStorage.setItem('faceDb', JSON.stringify(savedData));
-        statusText.innerText = `Registration Successful for ${name}! Reloading...`;
-        setTimeout(() => location.reload(), 1500);
+        statusText.innerHTML = `<span class="grant">Success! Registered ${name}.</span>`;
+        labeledDescriptors = await createReferenceDescriptors();
+        alert("Face Registered! You can now test the recognition.");
     } else {
-        statusText.innerText = "No face detected. Please try again.";
+        statusText.innerText = "Failed: Face not clear enough. Try better lighting.";
     }
 }
 async function createReferenceDescriptors() {
-    const savedData = JSON.parse(localStorage.getItem('faceDb') || '[]');   
-    if (savedData.length === 0) {
-        statusText.innerText = "No users registered. Please enroll a face.";
-        return [new faceapi.LabeledFaceDescriptors('Empty', [new Float32Array(128)])];
-    }
+    const savedData = JSON.parse(localStorage.getItem('faceDb') || '[]');
+    if (savedData.length === 0) return [];
     return savedData.map(user => {
-        const desc = new Float32Array(user.descriptor);
-        return new faceapi.LabeledFaceDescriptors(user.name, [desc]);
+        const faceDescriptor = new Float32Array(user.descriptor);
+        return new faceapi.LabeledFaceDescriptors(user.name, [faceDescriptor]);
     });
 }
 
