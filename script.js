@@ -114,5 +114,12 @@ function resetDatabase() {
         location.reload();
     }
 }
+function addLog(message, isGrant = false) {
+    const logContainer = document.getElementById('logs');
+    const time = new Date().toLocaleTimeString();
+    const colorClass = isGrant ? 'grant' : 'deny';
+    logContainer.innerHTML += `[${time}] <span class="${colorClass}">${message}</span><br>`;
+    logContainer.scrollTop = logContainer.scrollHeight;
+}
 
 init();
