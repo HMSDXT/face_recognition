@@ -121,5 +121,36 @@ function addLog(message, isGrant = false) {
     logContainer.innerHTML += `[${time}] <span class="${colorClass}">${message}</span><br>`;
     logContainer.scrollTop = logContainer.scrollHeight;
 }
+function refreshUserList() {
+    const userListContainer = document.getElementById('user-list');
+    const db = JSON.parse(localStorage.getItem('faceDb') || '[]');
+    
+    if (db.length === 0) {
+        userListContainer.innerHTML = '<p style="font-size: 0.7rem; padding: 10px; color: #64748b;">No personnel enrolled.</p>';
+        return;
+    }
+
+    userListContainer.innerHTML = db.map((user, index) => `
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #334155; font-size: 0.85rem;">
+            <span>${user.name}</span>
+            <button onclick="deleteUser(${index})" style="background: none; border: 1px solid #ef4444; color: #ef4444; font-size: 0.6rem; padding: 2px 6px; border-radius: 4px; cursor: pointer;">
+                REVOKE
+            </button>
+        </div>
+    `).join('');
+}
+function deleteUser(index) {
+    let db = JSON.parse(localStorage.getItem('faceDb') || '[]');
+    const userName = db[index].name;
+    
+    if (confirm(`Revoke access for ${userName}?`)) {
+        db.splice(index, 1);
+        localStorage.setItem('faceDb', JSON.stringify(db));
+        addLog(`Revoked: ${userName}`, false);
+        refreshUserList();
+        location.reload(); 
+    }
+}
+refreshUserList();
 
 init();
