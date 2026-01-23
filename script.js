@@ -1,11 +1,11 @@
 const video = document.getElementById('video');
 const statusText = document.getElementById('status');
-
 const MODEL_URL = 'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights';
 
+let faceMatcher = null;
+
 async function init() {
-    statusText.innerText = "Loading AI Models... Please wait.";
-    
+    addLog("System starting...", "primary");
     try {
         await Promise.all([
             faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
@@ -13,11 +13,12 @@ async function init() {
             faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
             faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL)
         ]);
-        
-        statusText.innerText = "AI Ready. Starting Camera...";
+        statusText.innerText = "BIOMETRIC MODELS LOADED";
+        addLog("Neural networks online.", "success");
         startVideo();
     } catch (err) {
-        statusText.innerHTML = `<span class="deny">Error loading models: ${err}</span>`;
+        statusText.innerText = "LOAD ERROR";
+        addLog("Critical failure: " + err, "deny");
     }
 }
 
@@ -26,21 +27,28 @@ function startVideo() {
         .then(stream => {
             video.srcObject = stream;
             video.onplay = () => {
-                console.log("Video playing, starting recognition...");
+                refreshMatcher();
+                refreshUserList();
                 runRecognition();
             };
-        })
-        .catch(err => statusText.innerText = "Camera Access Denied: " + err);
+        });
+}
+
+async function refreshMatcher() {
+    const db = JSON.parse(localStorage.getItem('faceDb') || '[]');
+    if (db.length === 0) {
+        faceMatcher = null;
+        return;
+    }
+    const labeledDescriptors = db.map(user => {
+        return new faceapi.LabeledFaceDescriptors(user.name, [new Float32Array(user.descriptor)]);
+    });
+    faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.6);
 }
 
 async function runRecognition() {
-
-    const labeledDescriptors = await loadRegisteredFaces();
-
-    const faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.6);
-
     const canvas = faceapi.createCanvasFromMedia(video);
-    document.getElementById('container').append(canvas);
+    document.getElementById('video-wrapper').append(canvas);
     const displaySize = { width: video.width, height: video.height };
     faceapi.matchDimensions(canvas, displaySize);
 
@@ -53,121 +61,78 @@ async function runRecognition() {
         canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
 
         resizedDetections.forEach(detection => {
-            const result = faceMatcher.findBestMatch(detection.descriptor);
-            const box = detection.detection.box;
-            
-            const isKnown = result.label !== 'unknown';
-            const color = isKnown ? '#00f2ff' : '#ef4444';
-            
-            const drawBox = new faceapi.draw.DrawBox(box, { 
-                label: isKnown ? `AUTHORIZED: ${result.label.toUpperCase()}` : "UNAUTHORIZED",
-                boxColor: color 
-            });
-            drawBox.draw(canvas);
+            let label = "Unknown";
+            let color = "#ef4444";
 
-            const statusEl = document.getElementById('status');
-            if (isKnown) {
-                statusEl.innerHTML = `<span class="grant">ACCESS GRANTED: ${result.label}</span>`;
-                updateLogs(`Access Granted: ${result.label}`, true);
-            } else {
-                statusEl.innerHTML = `<span class="deny">ACCESS DENIED: UNKNOWN</span>`;
+            if (faceMatcher) {
+                const result = faceMatcher.findBestMatch(detection.descriptor);
+                if (result.label !== 'unknown') {
+                    label = `Authorized: ${result.label.toUpperCase()}`;
+                    color = "#00f2ff";
+                    statusText.innerHTML = `<span class="grant">ACCESS GRANTED: ${result.label}</span>`;
+                } else {
+                    statusText.innerHTML = `<span class="deny">ACCESS DENIED</span>`;
+                }
             }
+
+            const drawBox = new faceapi.draw.DrawBox(detection.detection.box, { label, boxColor: color });
+            drawBox.draw(canvas);
         });
     }, 200);
 }
 
-function updateLogs(msg, isSuccess) {
-    const logBox = document.getElementById('logs');
-    const time = new Date().toLocaleTimeString();
-    const color = isSuccess ? '#22c55e' : '#ef4444';
-    
-
-    if (!logBox.innerText.includes(msg)) {
-        logBox.innerHTML += `<div style="color: ${color}">[${time}] ${msg}</div>`;
-        logBox.scrollTop = logBox.scrollHeight;
-    }
-}
-
 async function registerFace() {
     const name = document.getElementById('userName').value;
-    if (!name) return alert("Please enter a name first!");
+    if (!name) return alert("Enter name");
 
-    statusText.innerText = "Scanning face... Stay still.";
-
-    const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
-        .withFaceLandmarks()
-        .withFaceDescriptor();
+    statusText.innerText = "SCANNING...";
+    const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
 
     if (detection) {
-        const descriptorArray = Array.from(detection.descriptor);
-        
         const db = JSON.parse(localStorage.getItem('faceDb') || '[]');
-        db.push({ name, descriptor: descriptorArray });
+        db.push({ name, descriptor: Array.from(detection.descriptor) });
         localStorage.setItem('faceDb', JSON.stringify(db));
-
-        statusText.innerHTML = `<span class="grant">Registration Successful! Refreshing...</span>`;
-        setTimeout(() => location.reload(), 1000);
+        addLog(`Enrolled: ${name}`, "success");
+        await refreshMatcher();
+        refreshUserList();
+        document.getElementById('userName').value = "";
     } else {
-        alert("Face not detected. Ensure your face is centered and well-lit.");
+        alert("Face not detected. Stand closer.");
     }
 }
 
-async function loadRegisteredFaces() {
-    const db = JSON.parse(localStorage.getItem('faceDb') || '[]');
-    
-    if (db.length === 0) return [new faceapi.LabeledFaceDescriptors('Empty', [new Float32Array(128)])];
-
-    return db.map(user => {
-        const desc = new Float32Array(user.descriptor);
-        return new faceapi.LabeledFaceDescriptors(user.name, [desc]);
-    });
-}
-
-function resetDatabase() {
-    if(confirm("Delete all registered faces?")) {
-        localStorage.removeItem('faceDb');
-        location.reload();
-    }
-}
-function addLog(message, isGrant = false) {
-    const logContainer = document.getElementById('logs');
-    const time = new Date().toLocaleTimeString();
-    const colorClass = isGrant ? 'grant' : 'deny';
-    logContainer.innerHTML += `[${time}] <span class="${colorClass}">${message}</span><br>`;
-    logContainer.scrollTop = logContainer.scrollHeight;
-}
-
-refreshUserList();
 function refreshUserList() {
-    const userListContainer = document.getElementById('user-list');
+    const container = document.getElementById('user-list');
     const db = JSON.parse(localStorage.getItem('faceDb') || '[]');
-    
-    if (db.length === 0) {
-        userListContainer.innerHTML = '<p style="font-size: 0.7rem; padding: 10px; color: #64748b;">No personnel enrolled.</p>';
-        return;
-    }
-
-    userListContainer.innerHTML = db.map((user, index) => `
-        <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #334155; font-size: 0.85rem;">
-            <span>${user.name}</span>
-            <button onclick="deleteUser(${index})" style="background: none; border: 1px solid #ef4444; color: #ef4444; font-size: 0.6rem; padding: 2px 6px; border-radius: 4px; cursor: pointer;">
-                REVOKE
-            </button>
+    container.innerHTML = db.map((u, i) => `
+        <div class="user-item">
+            <span>${u.name}</span>
+            <span style="color:red; cursor:pointer;" onclick="deleteUser(${i})">REVOKE</span>
         </div>
     `).join('');
 }
 
-function deleteUser(index) {
+function deleteUser(i) {
     let db = JSON.parse(localStorage.getItem('faceDb') || '[]');
-    const userName = db[index].name;
-    
-    if (confirm(`Revoke access for ${userName}?`)) {
-        db.splice(index, 1);
-        localStorage.setItem('faceDb', JSON.stringify(db));
-        addLog(`Revoked: ${userName}`, false);
-        refreshUserList();
-        location.reload(); 
+    db.splice(i, 1);
+    localStorage.setItem('faceDb', JSON.stringify(db));
+    refreshMatcher();
+    refreshUserList();
+    addLog("Personnel Revoked", "deny");
+}
+
+function addLog(msg, type) {
+    const logs = document.getElementById('logs');
+    const time = new Date().toLocaleTimeString();
+    logs.innerHTML += `<div class="${type}">[${time}] ${msg}</div>`;
+    logs.scrollTop = logs.scrollHeight;
+}
+
+function resetDatabase() {
+    if (confirm("Wipe all biometric data?")) {
+        localStorage.removeItem('faceDb');
+        location.reload();
     }
 }
-refreshUserList();
+
 init();
