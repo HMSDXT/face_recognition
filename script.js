@@ -3,29 +3,39 @@ const statusText = document.getElementById('status');
 
 const MODEL_URL = 'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights';
 
-async function setup() {
-    await Promise.all([
-        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
-        faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL)
-    ]);
+async function init() {
+    statusText.innerText = "Loading AI Models... Please wait.";
     
-    statusText.innerText = "Models Loaded. Starting Camera...";
-    startVideo();
+    try {
+        await Promise.all([
+            faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+            faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+            faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+            faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL)
+        ]);
+        
+        statusText.innerText = "AI Ready. Starting Camera...";
+        startVideo();
+    } catch (err) {
+        statusText.innerHTML = `<span class="deny">Error loading models: ${err}</span>`;
+    }
 }
 
 function startVideo() {
     navigator.mediaDevices.getUserMedia({ video: {} })
         .then(stream => {
             video.srcObject = stream;
-            recognize();
+            video.onplay = () => {
+                console.log("Video playing, starting recognition...");
+                runRecognition();
+            };
         })
-        .catch(err => statusText.innerText = "Camera Error: " + err);
+        .catch(err => statusText.innerText = "Camera Access Denied: " + err);
 }
 
-async function recognize() {
-    const labeledDescriptors = await createReferenceDescriptors();
+async function runRecognition() {
+    const labeledDescriptors = await loadRegisteredFaces();
+    
     const faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.6);
 
     const canvas = faceapi.createCanvasFromMedia(video);
@@ -41,48 +51,68 @@ async function recognize() {
         const resizedDetections = faceapi.resizeResults(detections, displaySize);
         canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
 
-        const results = resizedDetections.map(d => faceMatcher.findBestMatch(d.descriptor));
-
-        results.forEach((result, i) => {
-            const box = resizedDetections[i].detection.box;
-            const drawBox = new faceapi.draw.DrawBox(box, { label: result.toString() });
+        resizedDetections.forEach(detection => {
+            const result = faceMatcher.findBestMatch(detection.descriptor);
+            const box = detection.detection.box;
+            
+            const isKnown = result.label !== 'unknown';
+            const color = isKnown ? '#22c55e' : '#ef4444';
+            
+            const drawBox = new faceapi.draw.DrawBox(box, { 
+                label: isKnown ? `GRANTED: ${result.label}` : "DENIED: UNKNOWN",
+                boxColor: color 
+            });
             drawBox.draw(canvas);
 
-            if (result.label !== 'unknown') {
-                statusText.innerHTML = `<span class="grant">ACCESS GRANTED: ${result.label}</span>`;
+            if (isKnown) {
+                statusText.innerHTML = `<span class="grant">🔓 ACCESS GRANTED: Welcome, ${result.label}</span>`;
             } else {
-                statusText.innerHTML = `<span class="deny">ACCESS DENIED: Unknown User</span>`;
+                statusText.innerHTML = `<span class="deny">🔒 ACCESS DENIED: Identity Unknown</span>`;
             }
         });
-    }, 100);
+    }, 200);
 }
-let labeledDescriptors = [];
+
 async function registerFace() {
     const name = document.getElementById('userName').value;
-    if (!name) return alert("Please enter a name");
-    statusText.innerText = "Scanning... Keep still.";
+    if (!name) return alert("Please enter a name first!");
+
+    statusText.innerText = "Scanning face... Stay still.";
+
     const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
         .withFaceLandmarks()
         .withFaceDescriptor();
+
     if (detection) {
         const descriptorArray = Array.from(detection.descriptor);
-        const savedData = JSON.parse(localStorage.getItem('faceDb') || '[]');
-        savedData.push({ name, descriptor: descriptorArray });
-        localStorage.setItem('faceDb', JSON.stringify(savedData));
-        statusText.innerHTML = `<span class="grant">Success! Registered ${name}.</span>`;
-        labeledDescriptors = await createReferenceDescriptors();
-        alert("Face Registered! You can now test the recognition.");
+        
+        const db = JSON.parse(localStorage.getItem('faceDb') || '[]');
+        db.push({ name, descriptor: descriptorArray });
+        localStorage.setItem('faceDb', JSON.stringify(db));
+
+        statusText.innerHTML = `<span class="grant">Registration Successful! Refreshing...</span>`;
+        setTimeout(() => location.reload(), 1000);
     } else {
-        statusText.innerText = "Failed: Face not clear enough. Try better lighting.";
+        alert("Face not detected. Ensure your face is centered and well-lit.");
     }
 }
-async function createReferenceDescriptors() {
-    const savedData = JSON.parse(localStorage.getItem('faceDb') || '[]');
-    if (savedData.length === 0) return [];
-    return savedData.map(user => {
-        const faceDescriptor = new Float32Array(user.descriptor);
-        return new faceapi.LabeledFaceDescriptors(user.name, [faceDescriptor]);
+
+async function loadRegisteredFaces() {
+    const db = JSON.parse(localStorage.getItem('faceDb') || '[]');
+    
+    if (db.length === 0) return [new faceapi.LabeledFaceDescriptors('Empty', [new Float32Array(128)])];
+
+    return db.map(user => {
+        const desc = new Float32Array(user.descriptor);
+        return new faceapi.LabeledFaceDescriptors(user.name, [desc]);
     });
 }
 
-setup();
+function resetDatabase() {
+    if(confirm("Delete all registered faces?")) {
+        localStorage.removeItem('faceDb');
+        location.reload();
+    }
+}
+
+init();
